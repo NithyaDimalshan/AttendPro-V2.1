@@ -4,6 +4,8 @@ const KEY = "attendpro_data_v1";
 const AUTH_KEY = "attendpro_auth_v1";
 const BACKUP_NAME = "AttendPro-Backup.json";
 const BACKUP_FOLDER = "AttendPro-Backups";
+const FIREBASE_DB_URL = "https://attend-pro-c2af1-default-rtdb.firebaseio.com";
+const FIREBASE_DATA_PATH = "/attendpro_data_v1.json";
 
 const DEFAULT_USERNAME = "NITHYA";
 const DEFAULT_PASSWORD = "0756442716";
@@ -46,6 +48,8 @@ let month = localDate().slice(0, 7);
 let backupDirectory = null;
 let backupTimer = null;
 let backupReady = false;
+let cloudSyncTimer = null;
+let isSyncingCloud = false;
 
 let timePickerState = {
   open: false,
@@ -85,28 +89,131 @@ function clone(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
+function normalizeDataStructure(raw) {
+  const base = clone(defaults);
+  const incoming = raw && typeof raw === "object" ? raw : {};
+
+  return {
+    ...base,
+    ...incoming,
+    settings: {
+      ...base.settings,
+      ...(incoming.settings && typeof incoming.settings === "object" ? incoming.settings : {})
+    },
+    records: incoming.records && typeof incoming.records === "object" ? incoming.records : {},
+    leaves: Array.isArray(incoming.leaves) ? incoming.leaves : [],
+    holidays: Array.isArray(incoming.holidays) ? incoming.holidays : [],
+    deductions: Array.isArray(incoming.deductions) ? incoming.deductions : [],
+    backupDate: typeof incoming.backupDate === "string" ? incoming.backupDate : ""
+  };
+}
+
+function hasAnyUserData(obj) {
+  if (!obj || typeof obj !== "object") return false;
+  const hasRecords = obj.records && Object.keys(obj.records).length > 0;
+  const hasLeaves = Array.isArray(obj.leaves) && obj.leaves.length > 0;
+  const hasHolidays = Array.isArray(obj.holidays) && obj.holidays.length > 0;
+  const hasDeductions = Array.isArray(obj.deductions) && obj.deductions.length > 0;
+  return Boolean(hasRecords || hasLeaves || hasHolidays || hasDeductions);
+}
+
 function loadData() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY));
-    data = saved && typeof saved === "object"
-      ? saved
-      : clone(defaults);
+    data = normalizeDataStructure(saved);
   } catch {
-    data = clone(defaults);
+    data = normalizeDataStructure(defaults);
   }
-
-  data.settings = {
-    ...defaults.settings,
-    ...(data.settings || {})
-  };
-
-  data.records ||= {};
-  data.leaves ||= [];
-  data.holidays ||= [];
-  data.deductions ||= [];
 }
 
 loadData();
+
+async function pushToFirebase(showToast = false) {
+  if (!FIREBASE_DB_URL || isSyncingCloud) return;
+  isSyncingCloud = true;
+
+  try {
+    const payload = {
+      ...data,
+      updatedAt: Date.now()
+    };
+
+    const response = await fetch(`${FIREBASE_DB_URL}${FIREBASE_DATA_PATH}`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(payload)
+    });
+
+    if (!response.ok) {
+      throw new Error(`Firebase HTTP ${response.status}`);
+    }
+
+    if (showToast) {
+      toast("Synced to Firebase");
+    }
+  } catch (err) {
+    console.warn("Firebase push failed:", err);
+    if (showToast) {
+      toast("Firebase sync failed. Check rules/network.");
+    }
+  } finally {
+    isSyncingCloud = false;
+  }
+}
+
+function scheduleFirebaseSync() {
+  clearTimeout(cloudSyncTimer);
+  cloudSyncTimer = setTimeout(() => {
+    pushToFirebase(false);
+  }, 600);
+}
+
+async function pullFromFirebase() {
+  if (!FIREBASE_DB_URL) return false;
+
+  try {
+    const response = await fetch(`${FIREBASE_DB_URL}${FIREBASE_DATA_PATH}`, {
+      method: "GET",
+      cache: "no-store"
+    });
+
+    if (!response.ok) {
+      throw new Error(`Firebase HTTP ${response.status}`);
+    }
+
+    const remoteRaw = await response.json();
+
+    if (remoteRaw && typeof remoteRaw === "object") {
+      const remoteNormalized = normalizeDataStructure(remoteRaw);
+
+      if (hasAnyUserData(remoteNormalized) || !hasAnyUserData(data)) {
+        const currentPassword = data.settings.password;
+        const currentUsername = data.settings.username;
+
+        data = remoteNormalized;
+
+        if (!data.settings.password && currentPassword) {
+          data.settings.password = currentPassword;
+        }
+        if (!data.settings.username && currentUsername) {
+          data.settings.username = currentUsername;
+        }
+
+        localStorage.setItem(KEY, JSON.stringify(data));
+        syncPeriodControls();
+        return true;
+      }
+    } else if (hasAnyUserData(data)) {
+      await pushToFirebase(false);
+    }
+  } catch (err) {
+    console.warn("Firebase pull failed:", err);
+  }
+
+  return false;
+}
 
 function syncPeriodControls() {
   const yearSelect = document.getElementById("globalYearSelect");
@@ -176,6 +283,7 @@ function save(showMessage = false) {
     if (showMessage) toast("Changes saved successfully");
 
     scheduleBackup();
+    scheduleFirebaseSync();
   } catch (error) {
     console.error(error);
     toast("Storage error. Please download a backup.");
@@ -1174,6 +1282,15 @@ function render(tab = currentTab) {
       </div>
 
       <div class="panel">
+        <h3>Firebase Cloud & Backup</h3>
+        <p class="muted">Connected to: <strong>${escapeHTML(FIREBASE_DB_URL)}</strong></p>
+        <div class="form-row">
+          <button class="action" onclick="pushToFirebase(true)">Sync to Firebase Now</button>
+          <button class="secondary" onclick="pullFromFirebase().then(ok => { if (ok) { toast('Loaded from Firebase'); render(currentTab); } else { toast('No cloud data or offline'); } })">Pull from Firebase</button>
+        </div>
+      </div>
+
+      <div class="panel">
         <h3>Data Backup (${window.showDirectoryPicker ? "PC & Phone" : "Phone Download"})</h3>
         <p class="muted">${window.showDirectoryPicker
           ? "Choose the main AttendPro project folder once. The application will create the AttendPro-Backups folder inside it."
@@ -1632,18 +1749,7 @@ function restoreBackup(event) {
         return;
       }
 
-      data = {
-        ...clone(defaults),
-        ...restored,
-        settings: {
-          ...defaults.settings,
-          ...restored.settings
-        },
-        records: restored.records || {},
-        leaves: Array.isArray(restored.leaves) ? restored.leaves : [],
-        holidays: Array.isArray(restored.holidays) ? restored.holidays : [],
-        deductions: Array.isArray(restored.deductions) ? restored.deductions : []
-      };
+      data = normalizeDataStructure(restored);
 
       save(false);
       toast("Backup restored successfully");
@@ -2006,6 +2112,14 @@ document.getElementById("loginForm")?.addEventListener(
     }
 
     try {
+      await pullFromFirebase();
+
+      if (!data.settings.password) {
+        data.settings.username = DEFAULT_USERNAME;
+        data.settings.password = await hashPassword(DEFAULT_PASSWORD);
+        save(false);
+      }
+
       const success = await login(username, password);
 
       if (!success) {
@@ -2069,10 +2183,14 @@ async function initialize() {
   try {
     syncPeriodControls();
 
+    const pulled = await pullFromFirebase();
+
     if (!data.settings.password) {
       data.settings.username = DEFAULT_USERNAME;
       data.settings.password = await hashPassword(DEFAULT_PASSWORD);
       save(false);
+    } else if (!pulled) {
+      localStorage.setItem(KEY, JSON.stringify(data));
     }
 
     await restoreFolderPermission();
@@ -2092,4 +2210,3 @@ async function initialize() {
 }
 
 initialize();
-
