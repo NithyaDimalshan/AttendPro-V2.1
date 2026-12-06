@@ -263,11 +263,125 @@ nav { display:flex; flex-direction:column; gap:6px; }
 }
 .table th { color:var(--muted); font-weight:600; }
 .table tbody tr:hover { background:#202b3944; }
-.table input[type="time"] {
-  width:118px;
-  min-height:38px;
-  font-size:14px;
-  padding:6px 8px;
+
+.time-pill-btn {
+  min-width:96px;
+  min-height:36px;
+  padding:6px 10px;
+  border-radius:7px;
+  border:1px solid #344151;
+  background:#101821;
+  color:var(--muted);
+  font-size:13px;
+  font-weight:600;
+  font-variant-numeric:tabular-nums;
+}
+
+.time-pill-btn.has-val {
+  color:var(--text);
+  border-color:#495a6e;
+}
+
+.time-pill-btn:hover {
+  border-color:var(--accent);
+}
+
+/* Custom Time Picker Modal */
+.time-picker-backdrop {
+  position:fixed;
+  inset:0;
+  z-index:1200;
+  background:#000000aa;
+  backdrop-filter:blur(4px);
+  display:grid;
+  place-items:center;
+  padding:18px;
+}
+
+.time-picker-card {
+  width:100%;
+  max-width:340px;
+  background:linear-gradient(145deg,#1a2430,#141b25);
+  border:1px solid var(--line);
+  border-radius:16px;
+  padding:18px;
+  box-shadow:0 20px 50px #000c;
+  animation:rise .2s ease;
+}
+
+.time-picker-header {
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  margin-bottom:14px;
+}
+
+.time-picker-header h4 {
+  margin:0;
+  font-size:17px;
+  color:var(--text);
+}
+
+.time-picker-header small {
+  color:var(--muted);
+  font-size:12px;
+}
+
+.time-picker-close {
+  background:transparent;
+  border:0;
+  color:var(--muted);
+  font-size:18px;
+  padding:2px 6px;
+}
+
+.time-picker-selectors {
+  display:grid;
+  grid-template-columns:1fr 1fr 1fr;
+  gap:10px;
+  margin-bottom:18px;
+}
+
+.time-picker-selectors label {
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  font-size:10px;
+  font-weight:700;
+  letter-spacing:1.2px;
+  color:var(--muted);
+}
+
+.time-picker-selectors select {
+  width:100%;
+  padding:10px 8px;
+  font-size:15px;
+  font-weight:700;
+  text-align:center;
+}
+
+.time-picker-actions {
+  display:grid;
+  grid-template-columns:1fr 1.4fr;
+  gap:10px;
+}
+
+.time-picker-clear {
+  min-height:42px;
+  border-radius:8px;
+  border:1px solid rgba(255,119,119,0.5);
+  background:rgba(255,119,119,0.16);
+  color:#ff8a8a;
+  font-size:13px;
+  font-weight:700;
+}
+
+.time-picker-clear:hover {
+  background:rgba(255,119,119,0.28);
+}
+
+.time-picker-done {
+  width:100%;
 }
 
 input,select {
@@ -347,7 +461,7 @@ label { color:var(--muted); font-size:11px; }
     min-height:100vh;
     overflow-x:hidden;
     overflow-y:auto;
-    padding-bottom:78px; /* Space for fixed bottom navigation bar */
+    padding-bottom:78px;
   }
 
   .mouse-glow { display:none; }
@@ -385,7 +499,6 @@ label { color:var(--muted); font-size:11px; }
     display:none;
   }
 
-  /* Fixed App-Style Bottom Navigation Bar */
   nav {
     position:fixed;
     bottom:0;
@@ -443,7 +556,6 @@ label { color:var(--muted); font-size:11px; }
   .panel { padding:15px; margin-bottom:14px; }
   .panel h3 { font-size:16px; margin-bottom:14px; }
 
-  /* Sticky First Column in Attendance Table for Easy Phone Scrolling */
   .table th:first-child,
   .table td:first-child {
     position:sticky;
@@ -485,7 +597,6 @@ label { color:var(--muted); font-size:11px; }
   .table { min-width:0; }
 }
 
-/* Browser Input Icons */
 input[type="date"]::-webkit-calendar-picker-indicator,
 input[type="time"]::-webkit-calendar-picker-indicator,
 input[type="month"]::-webkit-calendar-picker-indicator {
@@ -502,7 +613,6 @@ select {
   color-scheme: dark;
 }
 
-/* Attendance Day Colors */
 .poya-day { background: rgba(253, 251, 36, 0.16); }
 .mercantile-day { background: rgba(56, 189, 248, 0.16); }
 .sunday-day { background: rgba(245, 11, 11, 0.16); }
@@ -515,7 +625,6 @@ select {
   border-color: rgba(255,255,255,0.12);
 }
 
-/* Leave Days Styling */
 .leave-attendance,
 .leave-attendance td {
   background: rgba(255, 0, 0, 0.32) !important;
@@ -540,7 +649,6 @@ select {
   font-weight: 700;
 }
 
-/* Leave Status Badges */
 .day-status {
   display: block;
   margin-top: 4px;
@@ -558,7 +666,6 @@ select {
 
 .short-leave-record { color: #42c8d5; font-size: 12px; }
 .half-leave-record { color: #ffb86b; font-size: 12px; }
-
 
 /* =====================================
    PUNCH ATTEND & QR SCANNER STYLES
