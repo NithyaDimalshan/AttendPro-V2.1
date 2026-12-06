@@ -630,6 +630,28 @@ select {
   transform: scale(1.02);
 }
 
+.direct-punch-group {
+  margin-top: 10px;
+}
+
+.direct-in-btn {
+  padding: 13px 12px;
+  font-size: 16px;
+  background: rgba(56, 201, 139, 0.14);
+  border: 1.5px solid rgba(56, 201, 139, 0.5);
+  color: #64dba8;
+  box-shadow: none;
+}
+
+.direct-out-btn {
+  padding: 13px 12px;
+  font-size: 16px;
+  background: rgba(255, 119, 119, 0.14);
+  border: 1.5px solid rgba(255, 119, 119, 0.5);
+  color: #ff9494;
+  box-shadow: none;
+}
+
 .qr-scanner-wrap {
   margin-top: 18px;
   padding: 14px;
