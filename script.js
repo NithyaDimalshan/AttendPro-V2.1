@@ -47,6 +47,15 @@ let backupDirectory = null;
 let backupTimer = null;
 let backupReady = false;
 
+let timePickerState = {
+  open: false,
+  date: "",
+  key: "",
+  hour12: 7,
+  minute: 0,
+  period: "AM"
+};
+
 const pages = {
   punch: "Scan QR to mark your attendance",
   dashboard: "Welcome to your workspace",
@@ -209,6 +218,146 @@ function timeMinutes(value) {
   if (!value) return 0;
   const [h, m] = value.split(":").map(Number);
   return h * 60 + m;
+}
+
+function format12Hour(hhmm) {
+  if (!hhmm || !/^\d{2}:\d{2}$/.test(hhmm)) return "";
+  const [hStr, mStr] = hhmm.split(":");
+  const h24 = Number(hStr);
+  const min = Number(mStr);
+  const period = h24 >= 12 ? "PM" : "AM";
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${String(min).padStart(2, "0")} ${period}`;
+}
+
+function to24Hour(hour12, minute, period) {
+  const h = Number(hour12);
+  const m = Number(minute);
+  let h24 = h % 12;
+  if (period === "PM") h24 += 12;
+  return `${String(h24).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+function openTimePicker(date, key) {
+  if (!["in", "out"].includes(key)) return;
+  const currentVal = rec(date)[key] || "";
+
+  let hour12 = 7;
+  let minute = 0;
+  let period = "AM";
+
+  if (/^\d{2}:\d{2}$/.test(currentVal)) {
+    const [hStr, mStr] = currentVal.split(":");
+    const h24 = Number(hStr);
+    minute = Number(mStr);
+    period = h24 >= 12 ? "PM" : "AM";
+    hour12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  } else if (key === "out") {
+    hour12 = 4;
+    minute = 30;
+    period = "PM";
+  }
+
+  timePickerState = {
+    open: true,
+    date,
+    key,
+    hour12,
+    minute,
+    period
+  };
+
+  renderTimePickerModal();
+}
+
+function closeTimePicker() {
+  timePickerState.open = false;
+  document.getElementById("customTimePickerModal")?.remove();
+}
+
+function setPickerField(field, val) {
+  if (field === "hour12") timePickerState.hour12 = Number(val);
+  if (field === "minute") timePickerState.minute = Number(val);
+  if (field === "period") timePickerState.period = String(val);
+}
+
+function applyPickedTime() {
+  const { date, key, hour12, minute, period } = timePickerState;
+  if (!date || !["in", "out"].includes(key)) return;
+
+  rec(date)[key] = to24Hour(hour12, minute, period);
+  save(false);
+  closeTimePicker();
+  toast(`${key.toUpperCase()} set to ${format12Hour(rec(date)[key])} (${date})`);
+  render("attendance");
+}
+
+function clearPickedTime() {
+  const { date, key } = timePickerState;
+  if (!date || !["in", "out"].includes(key)) return;
+
+  rec(date)[key] = "";
+  save(false);
+  closeTimePicker();
+  toast(`${key.toUpperCase()} cleared (${date})`);
+  render("attendance");
+}
+
+function renderTimePickerModal() {
+  document.getElementById("customTimePickerModal")?.remove();
+  if (!timePickerState.open) return;
+
+  const { date, key, hour12, minute, period } = timePickerState;
+
+  const hourOptions = Array.from({ length: 12 }, (_, idx) => {
+    const h = idx + 1;
+    return `<option value="${h}" ${h === hour12 ? "selected" : ""}>${h}</option>`;
+  }).join("");
+
+  const minuteOptions = Array.from({ length: 60 }, (_, m) => {
+    return `<option value="${m}" ${m === minute ? "selected" : ""}>${String(m).padStart(2, "0")}</option>`;
+  }).join("");
+
+  const modal = document.createElement("div");
+  modal.id = "customTimePickerModal";
+  modal.className = "time-picker-backdrop";
+  modal.innerHTML = `
+    <div class="time-picker-card" onclick="event.stopPropagation()">
+      <div class="time-picker-header">
+        <div>
+          <h4>${key.toUpperCase()} Time</h4>
+          <small>${escapeHTML(date)}</small>
+        </div>
+        <button type="button" class="time-picker-close" onclick="closeTimePicker()">✕</button>
+      </div>
+
+      <div class="time-picker-selectors">
+        <label>
+          <span>HOUR</span>
+          <select onchange="setPickerField('hour12', this.value)">${hourOptions}</select>
+        </label>
+        <label>
+          <span>MIN</span>
+          <select onchange="setPickerField('minute', this.value)">${minuteOptions}</select>
+        </label>
+        <label>
+          <span>AM/PM</span>
+          <select onchange="setPickerField('period', this.value)">
+            <option value="AM" ${period === "AM" ? "selected" : ""}>AM</option>
+            <option value="PM" ${period === "PM" ? "selected" : ""}>PM</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="time-picker-actions">
+        <button type="button" class="time-picker-clear" onclick="clearPickedTime()">Clear</button>
+        <button type="button" class="action time-picker-done" onclick="applyPickedTime()">Done</button>
+      </div>
+    </div>
+  `;
+
+  modal.addEventListener("click", closeTimePicker);
+  document.body.appendChild(modal);
 }
 
 function isHoliday(date) {
@@ -800,12 +949,14 @@ function render(tab = currentTab) {
           </td>
           <td>${dayName}</td>
           <td>
-            <input type="time" value="${escapeHTML(r.in)}"
-              onchange="updateRecord('${date}','in',this.value)">
+            <button type="button" class="time-pill-btn ${r.in ? "has-val" : ""}" onclick="openTimePicker('${date}','in')">
+              ${r.in ? escapeHTML(format12Hour(r.in)) : "--:--"}
+            </button>
           </td>
           <td>
-            <input type="time" value="${escapeHTML(r.out)}"
-              onchange="updateRecord('${date}','out',this.value)">
+            <button type="button" class="time-pill-btn ${r.out ? "has-val" : ""}" onclick="openTimePicker('${date}','out')">
+              ${r.out ? escapeHTML(format12Hour(r.out)) : "--:--"}
+            </button>
           </td>
           <td>${c.hours.toFixed(2)}</td>
           <td>${c.ot.toFixed(2)}</td>
