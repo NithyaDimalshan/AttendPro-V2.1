@@ -5,6 +5,10 @@ const AUTH_KEY = "attendpro_auth_v1";
 const BACKUP_NAME = "AttendPro-Backup.json";
 const BACKUP_FOLDER = "AttendPro-Backups";
 
+// Firebase Realtime Database Cloud Auto-Sync
+const FIREBASE_DB_URL = "https://attend-pro-c2af1-default-rtdb.firebaseio.com";
+const CLOUD_DATA_PATH = "/attendpro_workspace_v1.json";
+
 const DEFAULT_USERNAME = "NITHYA";
 const DEFAULT_PASSWORD = "0756442716";
 
@@ -46,6 +50,8 @@ let month = localDate().slice(0, 7);
 let backupDirectory = null;
 let backupTimer = null;
 let backupReady = false;
+let cloudSyncTimer = null;
+let isApplyingCloudData = false;
 
 const pages = {
   punch: "Scan QR to mark your attendance",
@@ -76,28 +82,104 @@ function clone(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
+function normalizeLoadedData(raw) {
+  const base = raw && typeof raw === "object" ? raw : clone(defaults);
+  return {
+    ...clone(defaults),
+    ...base,
+    settings: {
+      ...defaults.settings,
+      ...(base.settings || {})
+    },
+    records: base.records && typeof base.records === "object" ? base.records : {},
+    leaves: Array.isArray(base.leaves) ? base.leaves : [],
+    holidays: Array.isArray(base.holidays) ? base.holidays : [],
+    deductions: Array.isArray(base.deductions) ? base.deductions : [],
+    backupDate: typeof base.backupDate === "string" ? base.backupDate : ""
+  };
+}
+
 function loadData() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY));
-    data = saved && typeof saved === "object"
-      ? saved
-      : clone(defaults);
+    data = normalizeLoadedData(saved);
   } catch {
     data = clone(defaults);
   }
-
-  data.settings = {
-    ...defaults.settings,
-    ...(data.settings || {})
-  };
-
-  data.records ||= {};
-  data.leaves ||= [];
-  data.holidays ||= [];
-  data.deductions ||= [];
 }
 
 loadData();
+
+/* =========================================
+   FIREBASE REALTIME DB AUTO-SYNC
+========================================= */
+
+function getCloudEndpoint() {
+  const cleanBase = String(FIREBASE_DB_URL || "").replace(/\/+$/, "");
+  if (!cleanBase) return "";
+  return `${cleanBase}${CLOUD_DATA_PATH}`;
+}
+
+async function pushToCloud() {
+  const endpoint = getCloudEndpoint();
+  if (!endpoint || isApplyingCloudData) return;
+
+  try {
+    const res = await fetch(endpoint, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data)
+    });
+    if (!res.ok) {
+      console.warn("Cloud sync HTTP status:", res.status);
+    }
+  } catch (err) {
+    console.warn("Cloud push failed (offline/network):", err);
+  }
+}
+
+function scheduleCloudSync() {
+  if (isApplyingCloudData) return;
+  clearTimeout(cloudSyncTimer);
+  cloudSyncTimer = setTimeout(() => {
+    pushToCloud();
+  }, 500);
+}
+
+async function pullFromCloud(silent = true) {
+  const endpoint = getCloudEndpoint();
+  if (!endpoint) return false;
+
+  try {
+    const res = await fetch(`${endpoint}?t=${Date.now()}`, {
+      method: "GET",
+      cache: "no-store"
+    });
+    if (!res.ok) {
+      console.warn("Cloud pull HTTP status:", res.status);
+      return false;
+    }
+
+    const remoteData = await res.json();
+    if (!remoteData || typeof remoteData !== "object") {
+      return false;
+    }
+
+    isApplyingCloudData = true;
+    data = normalizeLoadedData(remoteData);
+    localStorage.setItem(KEY, JSON.stringify(data));
+    isApplyingCloudData = false;
+
+    if (!silent) {
+      toast("Synced latest data from cloud");
+    }
+    return true;
+  } catch (err) {
+    isApplyingCloudData = false;
+    console.warn("Cloud pull failed:", err);
+    return false;
+  }
+}
 
 function syncPeriodControls() {
   const yearSelect = document.getElementById("globalYearSelect");
@@ -166,6 +248,7 @@ function save(showMessage = false) {
 
     if (showMessage) toast("Changes saved successfully");
 
+    scheduleCloudSync();
     scheduleBackup();
   } catch (error) {
     console.error(error);
@@ -1006,6 +1089,13 @@ function render(tab = currentTab) {
       </div>
 
       <div class="panel">
+        <h3>Cloud Sync (Firebase)</h3>
+        <p class="muted">Connected to: <strong>${escapeHTML(FIREBASE_DB_URL)}</strong></p>
+        <button class="action" onclick="pushToCloud().then(() => toast('Uploaded to cloud'))">Sync Now to Cloud</button>
+        <button class="secondary" onclick="pullFromCloud(false).then(() => render('settings'))">Pull From Cloud</button>
+      </div>
+
+      <div class="panel">
         <h3>Login Settings</h3>
         <div class="form-row">
           <label>Username
@@ -1478,18 +1568,7 @@ function restoreBackup(event) {
         return;
       }
 
-      data = {
-        ...clone(defaults),
-        ...restored,
-        settings: {
-          ...defaults.settings,
-          ...restored.settings
-        },
-        records: restored.records || {},
-        leaves: Array.isArray(restored.leaves) ? restored.leaves : [],
-        holidays: Array.isArray(restored.holidays) ? restored.holidays : [],
-        deductions: Array.isArray(restored.deductions) ? restored.deductions : []
-      };
+      data = normalizeLoadedData(restored);
 
       save(false);
       toast("Backup restored successfully");
@@ -1821,6 +1900,9 @@ document.getElementById("loginForm")?.addEventListener(
     }
 
     try {
+      // Pull latest cloud data before checking credentials so new/changed credentials or data load automatically
+      await pullFromCloud(true);
+
       const success = await login(username, password);
 
       if (!success) {
@@ -1831,7 +1913,7 @@ document.getElementById("loginForm")?.addEventListener(
       sessionStorage.setItem(AUTH_KEY, "true");
 
       hideLogin();
-      toast("Login successful");
+      toast("Login successful & synced");
       navigate("punch");
 
       if (backupDirectory && !backupReady) {
@@ -1882,6 +1964,19 @@ document.addEventListener("mousemove", event => {
 
 async function initialize() {
   try {
+    // Pull cloud data on startup so fresh browser/cleared history loads automatically
+    const pulled = await pullFromCloud(true);
+    if (!pulled && getCloudEndpoint()) {
+      // If cloud was empty on first ever setup, seed initial data to cloud
+      if (!data.settings.password) {
+        data.settings.username = DEFAULT_USERNAME;
+        data.settings.password = await hashPassword(DEFAULT_PASSWORD);
+        save(false);
+      } else {
+        await pushToCloud();
+      }
+    }
+
     syncPeriodControls();
 
     if (!data.settings.password) {
