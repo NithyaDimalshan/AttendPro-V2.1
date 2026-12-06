@@ -656,3 +656,53 @@ select {
   border-radius: 10px;
   object-fit: cover;
 }
+/* Bottom Navigation Bar - Bigger & Easier Touch */
+.bottom-nav,
+nav.bottom-nav,
+.nav-bar,
+.mobile-nav,
+footer nav {
+  min-height: 76px !important;
+  padding-top: 10px !important;
+  padding-bottom: calc(12px + env(safe-area-inset-bottom)) !important;
+}
+
+.bottom-nav a,
+.bottom-nav button,
+.nav-bar a,
+.nav-bar button,
+.mobile-nav a,
+.mobile-nav button,
+footer nav a,
+footer nav button {
+  padding-top: 6px !important;
+  padding-bottom: 6px !important;
+  gap: 5px !important;
+}
+
+.bottom-nav svg,
+.bottom-nav i,
+.nav-bar svg,
+.nav-bar i,
+.mobile-nav svg,
+.mobile-nav i {
+  width: 24px !important;
+  height: 24px !important;
+  font-size: 22px !important;
+}
+
+.bottom-nav span,
+.nav-bar span,
+.mobile-nav span {
+  font-size: 13px !important;
+  font-weight: 600 !important;
+}
+
+/* Scroll කරද්දී යටින් තියෙන "Allowance Below 24 Days" වගේ fields bar එකට වැහෙන්නේ නැතුව තියන්න */
+body,
+main,
+.app-content,
+.container {
+  padding-bottom: 95px !important;
+}
+
