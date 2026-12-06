@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#0d1117">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>AttendPro - Attendance & Payroll</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+</head>
+<body>
+
+<div class="mouse-glow" id="mouseGlow"></div>
+
+<div class="login-gate" id="loginGate">
+  <div class="login-box">
+    <div class="brand-icon login-logo">ND</div>
+    <h2>AttendPro</h2>
+    <p class="login-subtitle">Login</p>
+    <form id="loginForm">
+      <label>Username</label>
+      <input id="authUsername" autocomplete="username" required>
+      <label>Password</label>
+      <input id="authPassword" type="password"
+        autocomplete="current-password" required>
+      <button class="action login-button" type="submit">Login</button>
+    </form>
+    <p id="authError" class="auth-error"></p>
+    <small class="login-footer">SECURE WORKSPACE</small>
+  </div>
+</div>
+
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-top-row">
+    <div class="brand">
+      <div class="brand-icon">ND</div>
+      <div><h2>AttendPro</h2><small>WORKSPACE</small></div>
+    </div>
+    <button class="secondary mobile-logout-btn" id="mobileLogoutBtn" title="Logout">Logout</button>
+  </div>
+
+  <div class="sidebar-period-boxes">
+    <div class="period-mini-box">
+      <label for="globalYearSelect">YEAR</label>
+      <select id="globalYearSelect"></select>
+    </div>
+    <div class="period-mini-box">
+      <label for="globalMonthSelect">MONTH</label>
+      <select id="globalMonthSelect">
+        <option value="01">Jan</option>
+        <option value="02">Feb</option>
+        <option value="03">Mar</option>
+        <option value="04">Apr</option>
+        <option value="05">May</option>
+        <option value="06">Jun</option>
+        <option value="07">Jul</option>
+        <option value="08">Aug</option>
+        <option value="09">Sep</option>
+        <option value="10">Oct</option>
+        <option value="11">Nov</option>
+        <option value="12">Dec</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="menu-title">MAIN MENU</div>
+  <nav id="mainNav">
+    <button class="nav-btn active" data-tab="punch">⌖ <span>Punch Attend</span></button>
+    <button class="nav-btn" data-tab="dashboard">⌂ <span>Dashboard</span></button>
+    <button class="nav-btn" data-tab="attendance">◷ <span>Attendance</span></button>
+    <button class="nav-btn" data-tab="salary">▤ <span>Salary</span></button>
+    <button class="nav-btn" data-tab="deductions">− <span>Deductions</span></button>
+    <button class="nav-btn" data-tab="leaves">▣ <span>Leaves</span></button>
+    <button class="nav-btn" data-tab="holidays">✦ <span>Holidays</span></button>
+    <button class="nav-btn" data-tab="settings">⚙ <span>Settings</span></button>
+    <button class="nav-btn" data-tab="reports">▥ <span>Reports</span></button>
+  </nav>
+
+  <div class="sidebar-bottom">
+    <div class="system-status"><span></span> System Online</div>
+    <small>ATTENDPRO v8.5</small>
+    <button class="secondary logout-button" id="logoutButton">Logout</button>
+  </div>
+</aside>
+
+<main class="main" id="mainApp">
+  <header class="topbar">
+    <div>
+      <h2 id="pageTitle">Punch Attend</h2>
+      <p id="pageSubtitle">Scan QR to mark your attendance</p>
+    </div>
+    <div class="top-right">
+      <div class="clock" id="clock">00:00:00</div>
+      <div class="profile">ND</div>
+    </div>
+  </header>
+  <section id="content" class="page-content"></section>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script src="script.js"></script>
+</body>
+</html>
