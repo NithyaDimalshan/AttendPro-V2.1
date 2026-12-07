@@ -505,7 +505,7 @@ function getAttendanceStatus(date) {
 
   if (r.out) {
     if (type === "saturday") {
-      if (output > 0 && output < 810) {
+      if (output > 0 && output < 750) {
         return "half";
       }
     } else {
